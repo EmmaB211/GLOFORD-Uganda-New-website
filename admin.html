@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GLOFORD Content Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <a class="brand" href="index.html"><img src="img/logo.png" alt=""><span><b>GLOFORD</b><small>Content Studio</small></span></a>
+    <nav id="nav">
+      <button class="active" data-tab="overview"><span>⌂</span>Overview</button>
+      <button data-tab="site"><span>⚙</span>Site settings</button>
+      <button data-tab="programmes"><span>◎</span>Programmes</button>
+      <button data-tab="news"><span>◫</span>News</button>
+      <button data-tab="staff"><span>♟</span>Team</button>
+      <button data-tab="partners"><span>◇</span>Partners</button>
+      <button data-tab="pages"><span>▦</span>Pages</button>
+      <button data-tab="analytics"><span>▥</span>Analytics</button>
+      <button data-tab="payments"><span>◆</span>Payments</button>
+      <button data-tab="subscriptions"><span>✉</span>Subscriptions</button>
+      <button data-tab="inbox"><span>✉</span>Messages inbox</button>
+    </nav>
+    <a class="view-site" href="index.html" target="_blank">View public website ↗</a>
+  </aside>
+  <main>
+    <header class="topbar"><div><p id="eyebrow">DASHBOARD</p><h1 id="pageTitle">Overview</h1></div><div class="actions"><button id="resetBtn" class="secondary">Reset</button><button id="exportBtn" class="secondary">Export JSON</button><button id="saveBtn" class="primary">Publish changes</button></div></header>
+    <div id="content"></div>
+  </main>
+</div>
+<div id="toast" role="status"></div>
+<script src="js/admin.js"></script>
+<script src="js/inbox.js"></script>
+</body>
+</html>

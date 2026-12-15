@@ -1,0 +1,3 @@
+<Files "admin-config.local.php">
+  Require all denied
+</Files>

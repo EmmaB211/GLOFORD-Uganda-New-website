@@ -1,0 +1,8 @@
+Options -Indexes
+RewriteEngine On
+RewriteCond %{HTTPS} off
+RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [R=301,L]
+AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json
+<FilesMatch "\.(jpg|png|css|js)$">
+Header set Cache-Control "max-age=2592000"
+</FilesMatch>

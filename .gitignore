@@ -1,0 +1,11 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+!.env.example
+php/admin-config.local.php
+php/private/*
+!php/private/.htaccess
+*.log
