@@ -27,3 +27,9 @@ ADMIN MESSAGE INBOX
 - Sign into the Messages inbox with the password used to generate the hash. Keep the local config file private and use HTTPS.
 - Anonymous suggestions are stored without sender name, email or phone. The inbox can permanently delete messages.
 - This inbox cannot run using python -m http.server; use PHP/Hostinger to test form submissions and the authenticated inbox.
+
+GITHUB PAGES TEAM PREVIEW
+- The public static preview is deployed from the main branch by .github/workflows/pages.yml.
+- It publishes only HTML, CSS, JavaScript, JSON and images. PHP source and private server configuration are deliberately not published.
+- GitHub Pages does not run PHP: contact/suggestion submissions and the authenticated messages inbox require PHP hosting and will not work on the preview.
+- The project Pages URL is https://emmab211.github.io/GLOFORD-Uganda-New-website/ after Pages is enabled and the first Actions deployment succeeds.
