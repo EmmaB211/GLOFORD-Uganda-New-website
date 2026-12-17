@@ -2,7 +2,7 @@ name: Deploy static React preview to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, updates/react-node-mysql-migration]
   workflow_dispatch:
 
 permissions:
