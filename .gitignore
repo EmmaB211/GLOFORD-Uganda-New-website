@@ -1,11 +1,7 @@
-.venv/
-venv/
-__pycache__/
-*.py[cod]
+node_modules/
 .env
 .env.*
 !.env.example
-php/admin-config.local.php
-php/private/*
-!php/private/.htaccess
+npm-debug.log*
+.DS_Store
 *.log
