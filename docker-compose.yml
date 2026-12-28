@@ -1,0 +1,21 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: gloford-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ChangeRootPasswordBeforeUse}
+      MYSQL_DATABASE: ${DB_NAME:-gloford}
+      MYSQL_USER: ${DB_USER:-gloford}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-ChangeDatabasePasswordBeforeUse}
+    ports:
+      - "${DB_PORT:-3307}:3306"
+    volumes:
+      - gloford_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  gloford_mysql_data:

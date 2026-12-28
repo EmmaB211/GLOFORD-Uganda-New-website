@@ -1,0 +1,106 @@
+{
+  "home": {
+    "title": "Raising the next generation of leaders",
+    "intro": "GLOFORD Uganda works with young people and communities in Lira and across Northern Uganda.",
+    "welcomeTitle": "Welcome to GLOFORD Uganda",
+    "welcomeText": "We work alongside young people and communities to build opportunity, strengthen leadership and improve quality of life. Our work spans education, health, livelihoods and good governance.",
+    "missionStatement": "To inspire and educate young people and communities through leadership, talent development, entrepreneurship, sustainable farming and community health.",
+    "leaderMessagesTitle": "Messages from our leaders",
+    "leaderMessages": [
+      {
+        "name": "Dr. Morris Chris Ongom",
+        "role": "Chief Executive Officer",
+        "photo": "img/gallery/dr_morris_chris_ongom.png",
+        "greeting": "Dear Staff, Board, Volunteers, Friends and Partners,",
+        "intro": "Welcome to GLOFORD, where we are dedicated to empowering communities and transforming lives by inspiring and educating young people and the community.",
+        "message": "Welcome to GLOFORD, where we are dedicated to empowering communities and transforming lives by inspiring and educating young people and the community. Our mission is clear: “To inspire and educate young people and the community through value-based leadership, talent development, entrepreneurship, sustainable farming, and community health to promote good governance, reduce poverty, and achieve a better quality of life for all.”\n\nSince our inception in 2010, GLOFORD has envisioned a community where every young person has the opportunity to realize their full potential. We believe that by investing in education, health, and economic empowerment, we can create a brighter future for everyone. Our programs are designed to be inclusive, innovative, and impactful, ensuring that no one is left behind.\n\nAs we navigate the complexities of the modern world, we are guided by our core values, which define our work and behavior.\n\nGLOFORD carries the mandate to contribute to grooming the next generation of leaders with a global perspective. We are dedicated to empowering youth and communities to fight poverty, ignorance, and disease sustainably. Through non-confrontational advocacy, we strive to build durable peace, promote human rights, democracy, good governance, and the rule of law.\n\nOur Christian foundational creed inspires our work. We strive to embody the teachings of Matthew 22:37–39, to love God and our neighbour, and Micah 6:8, to act justly, love mercy and walk humbly. These principles guide our commitment to communities where everyone is valued and supported.\n\nAt GLOFORD, we are inspired by the strength and potential of the communities we serve. Every day, we witness incredible stories of courage and determination, which fuel our passion and drive us to do more. We are proud of the progress we have made, but we also recognize that there is still much work to be done.\n\nI invite you to explore our website to learn more about our programs, impact, and how you can get involved. Together, we can make a difference and build a future where everyone has the opportunity to succeed.\n\nThank you for your continued support and partnership.\n\nWarm regards,\nDr. Morris Chris Ongom, CEO"
+      },
+      {
+        "name": "Dr. Benson Obua-Ogwal",
+        "role": "Board Chairperson",
+        "photo": "img/gallery/dr_benson_obua_ogwal.jpeg",
+        "greeting": "Dear staff, volunteers, friends and partners,",
+        "intro": "I extend warm greetings to you on behalf of the GLOFORD Board of Directors. Since our inception in 2010, GLOFORD has been steadfast in its commitment to transforming communities and empowering Uganda's youth.",
+        "message": "I extend warm greetings to you on behalf of the GLOFORD Board of Directors. Since our inception in 2010, GLOFORD has been steadfast in its commitment to transforming communities and empowering Uganda's youth. Guided by our Christian foundational creed and bolstered by the unwavering support of our partners and stakeholders, we have achieved significant milestones and made a tangible impact. Together, we have created an environment where young people can flourish, and our collective efforts have yielded remarkable results, thanks to the dedication and hard work of our team and the communities we serve.\n\nAs we reflect on our achievements, we approach the future with renewed enthusiasm and a clear strategic vision. Our five-year Strategic Development Plan (2023–2028), supported by the GIZ Civil Society in Uganda Support Programme funded by the European Union and the German Government, aims to empower 400,000 individuals, with a focus on youth and young people. By 2028, we envision a community where empowered youth actively shape the development agenda in the Lango and Northern regions. This ambitious plan, structured around six Core Strategic Program Areas, underscores our holistic approach to addressing governance, health, education, and poverty alleviation.\n\nThe Board of Directors remains steadfast in its commitment to guiding GLOFORD toward achieving these objectives. We will continue to uphold our core values of exemplary and no excuse leadership, excellence, integrity and accountability, innovation and creativity, and a people-centred approach in all our endeavours. Inspired by the teachings of Jesus Christ, we are driven to serve with love, compassion, and integrity. We are immensely grateful for your unwavering support and partnership, and we eagerly anticipate collaborating with you to effect lasting positive change in our communities. Together, let us strive to create a future where every young person has the opportunity to thrive and contribute to a more just and equitable world.\n\nThank you for all we do together and will continue to do for years to come.\nDr. Benson Obua-Ogwal, Board Chair"
+      }
+    ],
+    "programmesTitle": "Six programme areas, one purpose",
+    "spotlightTitle": "Education that reaches the whole child",
+    "spotlightText": "Children learn about hygiene and menstrual health and build teamwork and confidence through sport.",
+    "newsTitle": "Latest news"
+  },
+  "about": {
+    "title": "About GLOFORD Uganda",
+    "subtitle": "Vision, values and the people behind our work.",
+    "whoTitle": "Who we are",
+    "whoText": "GLOFORD Uganda is a not-for-profit, community-based organisation serving the Lango and Northern regions since 2010.",
+    "image": "img/tournament.jpg",
+    "imageAlt": "Community tournament",
+    "visionTitle": "Our vision",
+    "visionText": "A community where young people realize their full potential.",
+    "missionTitle": "Our mission",
+    "missionText": "Inspire and educate young people through leadership, talent development, entrepreneurship, farming and health.",
+    "mandateTitle": "Our core mandate",
+    "mandateText": "GLOFORD helps groom the next generation of leaders with a global perspective. We work with young people and communities to address poverty, limited access to opportunity and preventable illness, while promoting peace, human rights, good governance and the rule of law.",
+    "valuesTitle": "Our core values",
+    "values": [
+      {"title":"Exemplary leadership","text":"Take responsibility, act with purpose and lead by example."},
+      {"title":"Excellence","text":"Deliver high-quality work that responds to community needs."},
+      {"title":"Accountability and integrity","text":"Be answerable for our actions and honest in our decisions."},
+      {"title":"Innovation and creativity","text":"Use resourceful, effective ideas to address changing challenges."},
+      {"title":"Trust and honesty","text":"Build relationships through truthful words and actions."},
+      {"title":"People-centred service","text":"Put the people and communities we serve at the centre of our work."}
+    ],
+    "creedTitle": "Our Christian foundation",
+    "creedText": "Our Christian foundation is inspired by the call to love God and our neighbours (Matthew 22:37–39) and to act justly, love mercy and walk humbly (Micah 6:8). These principles guide our commitment to compassionate, just and respectful service.",
+    "leaderName": "Dr. Morris Chris Ongom",
+    "leaderRole": "Chief Executive Officer"
+  },
+  "programmes": {
+    "title": "Our programmes",
+    "subtitle": "Six programme areas that work together for resilient communities.",
+    "cospa2Title": "CoSPA 2: Education, Talent Development and Child Safeguarding",
+    "cospa2Text": "We expand equitable learning opportunities and promote safe, inclusive environments.",
+    "images": [
+      {"src": "img/barowo-discussion.jpg", "alt": "Pupil discussion"},
+      {"src": "img/football-match.jpg", "alt": "Football match"}
+    ]
+  },
+  "team": {"title": "Our team", "subtitle": "The people who make GLOFORD work in Lira and in the field."},
+  "partners": {"title": "Partners and donors", "subtitle": "Together we reach more children and communities."},
+  "news": {"title": "News and stories", "subtitle": "Updates from our work in Lira and Northern Uganda."},
+  "getInvolved": {
+    "title": "Get involved",
+    "subtitle": "Give, volunteer or partner with us.",
+    "donateTitle": "Donate",
+    "volunteerTitle": "Volunteer",
+    "volunteerText": "Share your skills with schools and community projects.",
+    "partnerTitle": "Partner with us",
+    "partnerText": "Tell us about your organisation and interests."
+  },
+  "contact": {
+    "title": "Contact us",
+    "subtitle": "We would love to hear from you.",
+    "sectionTitle": "Visit or write"
+  },
+  "suggestions": {
+    "title": "Suggestion box",
+    "subtitle": "Your voice shapes our work.",
+    "sectionTitle": "Tell us what we should hear",
+    "intro": "Share an idea, compliment, complaint or concern about how we work. You can stay anonymous. Every message is read by our team.",
+    "steps": [
+      {"title":"Write it","text":"Choose a type and tell us what is on your mind."},
+      {"title":"We read it","text":"Your message goes to the GLOFORD team and receives a reference number."},
+      {"title":"We act","text":"We review suggestions and use them to improve our work. Leave contact details only if you would like a reply."}
+    ],
+    "urgent": "If a child is in danger right now, call the police on 999 or 112, or the Sauti 116 child helpline. Then tell us; do not wait for a reply here."
+  },
+  "privacy": {
+    "title": "Privacy notice",
+    "subtitle": "How GLOFORD handles information.",
+    "collectionTitle": "Information we collect",
+    "collectionText": "We collect only the details you submit through our forms, such as your name, email, phone number and message. We use them to reply to you or provide updates you requested, and we do not sell personal data. Anonymous suggestions are stored without sender name, email or phone. Children's images are published only with informed consent.",
+    "rightsTitle": "Retention and rights",
+    "rightsText": "Contact info@gloford.org to ask to access or delete your personal data. This notice should be reviewed against the Uganda Data Protection and Privacy Act, 2019 before launch."
+  }
+}

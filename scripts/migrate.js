@@ -1,0 +1,3 @@
+require('dotenv').config();
+const fs=require('fs/promises'); const path=require('path'); const mysql=require('mysql2/promise');
+(async()=>{const db=await mysql.createConnection({host:process.env.DB_HOST||'127.0.0.1',port:Number(process.env.DB_PORT||3307),user:process.env.DB_USER,password:process.env.DB_PASSWORD,database:process.env.DB_NAME,allowPublicKeyRetrieval:true,multipleStatements:true});try{const sql=await fs.readFile(path.join(__dirname,'..','database','schema.sql'),'utf8');await db.query(sql);console.log('Migrations applied successfully.')}catch(e){console.error('Migration failed:',e.message);process.exitCode=1}finally{await db.end()}})();
