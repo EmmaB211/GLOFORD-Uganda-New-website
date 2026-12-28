@@ -7,7 +7,7 @@ const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const mysql = require('mysql2/promise');
+const { Pool } = require('pg');
 const { rateLimit } = require('express-rate-limit');
 const multer = require('multer');
 const { getPhotoExtension } = require('./lib/photo-validation');
@@ -34,17 +34,15 @@ if (process.env.JWT_SECRET.length < 48) {
   process.exit(1);
 }
 
-const pool = mysql.createPool({
+const pool = new Pool({
   host: process.env.DB_HOST || '127.0.0.1',
-  port: Number(process.env.DB_PORT || 3307),
+  port: Number(process.env.DB_PORT || 5432),
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
-  allowPublicKeyRetrieval: true,
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
-  charset: 'utf8mb4'
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 5000
 });
 
 const mailer=createMicrosoftGraphMailer({
@@ -90,12 +88,15 @@ function requireAdmin(req, res, next) {
   catch { res.clearCookie(TOKEN_COOKIE); return res.status(401).json({ ok:false, message:'Your session has expired. Please sign in again.' }); }
 }
 async function logActivity(adminId, action, entityType = null, entityId = null, details = null) {
-  await pool.execute('INSERT INTO admin_activity (admin_id, action, entity_type, entity_id, details) VALUES (?, ?, ?, ?, ?)', [adminId, action, entityType, entityId == null ? null : String(entityId), details ? JSON.stringify(details) : null]);
+  await pool.query(
+    'INSERT INTO admin_activity (admin_id, action, entity_type, entity_id, details) VALUES ($1, $2, $3, $4, $5)',
+    [Number(adminId) > 0 ? adminId : null, action, entityType, entityId == null ? null : String(entityId), details]
+  );
 }
 
 async function initializeDatabase() {
   const schema = await fs.readFile(path.join(ROOT, 'database', 'schema.sql'), 'utf8');
-  for (const statement of schema.split(';').map(s => s.trim()).filter(Boolean)) await pool.query(statement);
+  await pool.query(schema);
 }
 
 app.get('/api/health', async (req, res) => {
@@ -106,8 +107,12 @@ app.get('/api/health', async (req, res) => {
 app.get('/api/content/:type', async (req,res,next)=>{
   try {
     const type=clean(req.params.type,30); if(!['site','pages','programmes','news','staff','partners','reports'].includes(type)) return res.status(404).json({ok:false,message:'Content not found.'});
-    const [rows]=await pool.execute('SELECT content_json,published FROM site_content WHERE content_type=? LIMIT 1',[type]);
-    if(rows.length && rows[0].published) return res.json({ok:true,source:'database',content:typeof rows[0].content_json==='string'?JSON.parse(rows[0].content_json):rows[0].content_json});
+    const result = await pool.query(
+      'SELECT content_json,published FROM site_content WHERE content_type=$1 LIMIT 1',
+      [type]
+    );
+    const rows = result.rows;
+    if(rows.length && rows[0].published) return res.json({ok:true,source:'database',content:rows[0].content_json});
     res.json({ok:true,source:'static_preview',content:await readContent(type)});
   } catch(error){next(error)}
 });
@@ -124,23 +129,53 @@ app.post('/api/submissions', formLimiter, async (req, res, next) => {
 
     if (type === 'newsletter') {
       if (!validEmail(email)) return res.status(400).json({ok:false,message:'Please enter a valid email address.'});
-      const connection=await pool.getConnection();
-      let shouldSendWelcome=false,alreadyActive=false;
-      try{
-        await connection.beginTransaction();
-        const [insert]=await connection.execute('INSERT IGNORE INTO newsletter_subscribers (email,ip_hash) VALUES (?,?)',[email,hashIp(req.ip)]);
-        shouldSendWelcome=insert.affectedRows===1;
-        if(!shouldSendWelcome){
-          const [rows]=await connection.execute('SELECT status FROM newsletter_subscribers WHERE email=? FOR UPDATE',[email]);
-          alreadyActive=rows[0]?.status==='active';
-          if(!alreadyActive){
-            await connection.execute("UPDATE newsletter_subscribers SET status='active',subscribed_at=NOW(),unsubscribed_at=NULL,ip_hash=? WHERE email=?",[hashIp(req.ip),email]);
-            shouldSendWelcome=true;
+      const client = await pool.connect();
+      let shouldSendWelcome = false;
+      let alreadyActive = false;
+
+      try {
+        await client.query('BEGIN');
+
+        const insert = await client.query(
+          `INSERT INTO newsletter_subscribers (email, ip_hash)
+           VALUES ($1, $2)
+           ON CONFLICT (email) DO NOTHING
+           RETURNING id`,
+          [email, hashIp(req.ip)]
+        );
+
+        shouldSendWelcome = insert.rowCount === 1;
+
+        if (!shouldSendWelcome) {
+          const result = await client.query(
+            'SELECT status FROM newsletter_subscribers WHERE email=$1 FOR UPDATE',
+            [email]
+          );
+
+          alreadyActive = result.rows[0]?.status === 'active';
+
+          if (!alreadyActive) {
+            await client.query(
+              `UPDATE newsletter_subscribers
+               SET status='active',
+                   subscribed_at=CURRENT_TIMESTAMP,
+                   unsubscribed_at=NULL,
+                   ip_hash=$1
+               WHERE email=$2`,
+              [hashIp(req.ip), email]
+            );
+            shouldSendWelcome = true;
           }
         }
-        await connection.commit();
-      }catch(error){await connection.rollback();throw error}
-      finally{connection.release()}
+
+        await client.query('COMMIT');
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw error;
+      } finally {
+        client.release();
+      }
+
       if(alreadyActive)return res.status(200).json({ok:true,message:'This email address is already subscribed.'});
       if(!mailer.configured)return res.status(201).json({ok:true,message:'Your subscription was saved, but the welcome email is not configured.'});
       try{
@@ -164,8 +199,12 @@ app.post('/api/submissions', formLimiter, async (req, res, next) => {
       kind: clean(b.kind, 190), about: clean(b.about, 255), interest: clean(b.interest, 5000),
       subject: clean(b.subject, 255), message, anonymous
     };
-    await pool.execute(`INSERT INTO submissions (reference_code,type,name,email,phone,organisation,kind,about_area,interest,subject,message,is_anonymous,ip_hash)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, [reference || makeReference(),type,data.name,data.email,data.phone,data.organisation,data.kind,data.about,data.interest,data.subject,data.message,anonymous,hashIp(req.ip)]);
+    await pool.query(
+      `INSERT INTO submissions
+       (reference_code,type,name,email,phone,organisation,kind,about_area,interest,subject,message,is_anonymous,ip_hash)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+      [reference || makeReference(),type,data.name,data.email,data.phone,data.organisation,data.kind,data.about,data.interest,data.subject,data.message,anonymous,hashIp(req.ip)]
+    );
 
     let mailStatus='';
     if(mailer.configured){
@@ -200,14 +239,19 @@ app.post('/api/admin/login', authLimiter, async (req, res, next) => {
       if(email!==clean(process.env.ADMIN_EMAIL,190).toLowerCase() || !(await bcrypt.compare(password,process.env.ADMIN_PASSWORD_HASH))) return res.status(401).json({ok:false,message:'Incorrect email or password.'});
       admin={id:0,email,display_name:'GLOFORD Administrator',is_active:true};
     } else {
-      const [rows] = await pool.execute('SELECT id,email,password_hash,display_name,is_active FROM admins WHERE email=? LIMIT 1', [email]);
-      admin=rows[0];
+      const result = await pool.query(
+        'SELECT id,email,password_hash,display_name,is_active FROM admins WHERE email=$1 LIMIT 1',
+        [email]
+      );
+      admin = result.rows[0];
       if (!admin || !admin.is_active || !(await bcrypt.compare(password, admin.password_hash))) return res.status(401).json({ ok:false, message:'Incorrect email or password.' });
     }
-    await pool.execute('UPDATE admins SET last_login_at=NOW() WHERE id=?', [admin.id]);
+    if (admin.id > 0) {
+      await pool.query('UPDATE admins SET last_login_at=CURRENT_TIMESTAMP WHERE id=$1', [admin.id]);
+    }
     const token = issueToken(admin);
     res.cookie(TOKEN_COOKIE, token, { httpOnly:true, secure:process.env.NODE_ENV === 'production', sameSite:'strict', maxAge:8*60*60*1000, path:'/' });
-    await logActivity(admin.id, 'admin.login');
+    if (admin.id > 0) await logActivity(admin.id, 'admin.login');
     res.json({ ok:true, admin:{ id:admin.id, email:admin.email, name:admin.display_name } });
   } catch (error) { next(error); }
 });
@@ -224,11 +268,19 @@ app.post('/api/admin/password/forgot', passwordResetLimiter, async (req,res,next
     }catch{
       return res.status(503).json({ok:false,message:'Password reset email is not configured. Contact your system administrator.'});
     }
-    const [admins]=await pool.execute('SELECT id,email,display_name FROM admins WHERE email=? AND is_active=TRUE LIMIT 1',[email]);
+    const adminResult = await pool.query(
+      'SELECT id,email,display_name FROM admins WHERE email=$1 AND is_active=TRUE LIMIT 1',
+      [email]
+    );
+    const admins = adminResult.rows;
     if(admins.length){
       const admin=admins[0];
       const {token,tokenHash}=createResetToken();
-      await pool.execute('INSERT INTO admin_password_resets (admin_id,token_hash,expires_at) VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(),INTERVAL 30 MINUTE))',[admin.id,tokenHash]);
+      await pool.query(
+        `INSERT INTO admin_password_resets (admin_id,token_hash,expires_at)
+         VALUES ($1,$2,CURRENT_TIMESTAMP + INTERVAL '30 minutes')`,
+        [admin.id, tokenHash]
+      );
       const resetUrl=new URL('/admin/',appUrl.origin);
       resetUrl.searchParams.set('reset',token);
       try{
@@ -238,7 +290,7 @@ app.post('/api/admin/password/forgot', passwordResetLimiter, async (req,res,next
           text:`Hello ${admin.display_name},\n\nUse the link below to set a new GLOFORD administrator password. This link expires in 30 minutes and can only be used once.\n\n${resetUrl.toString()}\n\nIf you did not request this, you can ignore this email.`
         });
       }catch(mailError){
-        await pool.execute('DELETE FROM admin_password_resets WHERE token_hash=?',[tokenHash]);
+        await pool.query('DELETE FROM admin_password_resets WHERE token_hash=$1',[tokenHash]);
         console.error('Administrator password reset email failed:',mailError.message);
       }
     }
@@ -246,82 +298,207 @@ app.post('/api/admin/password/forgot', passwordResetLimiter, async (req,res,next
   }catch(error){next(error)}
 });
 app.post('/api/admin/password/reset', passwordResetLimiter, async (req,res,next)=>{
-  let connection;
-  try{
-    const token=typeof req.body.token==='string'?req.body.token:'';
-    const password=typeof req.body.password==='string'?req.body.password:'';
-    if(!/^[A-Za-z0-9_-]{43}$/.test(token))return res.status(400).json({ok:false,message:'This password reset link is invalid or has expired. Request a new link.'});
-    if(!isStrongPassword(password))return res.status(400).json({ok:false,message:'Use 12–128 characters, including an uppercase letter, a lowercase letter, a number, and a symbol.'});
-    const tokenHash=hashResetToken(token);
-    const passwordHash=await bcrypt.hash(password,12);
-    connection=await pool.getConnection();
-    await connection.beginTransaction();
-    const [resets]=await connection.execute('SELECT id,admin_id FROM admin_password_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>UTC_TIMESTAMP() FOR UPDATE',[tokenHash]);
-    if(!resets.length){
-      await connection.rollback();
+  let client;
+  let transactionStarted = false;
+
+  try {
+    const token = typeof req.body.token === 'string' ? req.body.token : '';
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+    if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
       return res.status(400).json({ok:false,message:'This password reset link is invalid or has expired. Request a new link.'});
     }
-    const reset=resets[0];
-    const [admins]=await connection.execute('SELECT id FROM admins WHERE id=? AND is_active=TRUE FOR UPDATE',[reset.admin_id]);
-    if(!admins.length){
-      await connection.rollback();
+
+    if (!isStrongPassword(password)) {
+      return res.status(400).json({ok:false,message:'Use 12–128 characters, including an uppercase letter, a lowercase letter, a number, and a symbol.'});
+    }
+
+    const tokenHash = hashResetToken(token);
+    const passwordHash = await bcrypt.hash(password,12);
+
+    client = await pool.connect();
+    await client.query('BEGIN');
+    transactionStarted = true;
+
+    const resetResult = await client.query(
+      `SELECT id,admin_id
+       FROM admin_password_resets
+       WHERE token_hash=$1
+         AND used_at IS NULL
+         AND expires_at>CURRENT_TIMESTAMP
+       FOR UPDATE`,
+      [tokenHash]
+    );
+
+    if (!resetResult.rows.length) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
       return res.status(400).json({ok:false,message:'This password reset link is invalid or has expired. Request a new link.'});
     }
-    await connection.execute('UPDATE admins SET password_hash=? WHERE id=?',[passwordHash,reset.admin_id]);
-    await connection.execute('UPDATE admin_password_resets SET used_at=UTC_TIMESTAMP() WHERE id=?',[reset.id]);
-    await connection.execute('DELETE FROM admin_password_resets WHERE admin_id=? AND id<>?',[reset.admin_id,reset.id]);
-    await connection.commit();
+
+    const reset = resetResult.rows[0];
+
+    const adminResult = await client.query(
+      'SELECT id FROM admins WHERE id=$1 AND is_active=TRUE FOR UPDATE',
+      [reset.admin_id]
+    );
+
+    if (!adminResult.rows.length) {
+      await client.query('ROLLBACK');
+      transactionStarted = false;
+      return res.status(400).json({ok:false,message:'This password reset link is invalid or has expired. Request a new link.'});
+    }
+
+    await client.query(
+      'UPDATE admins SET password_hash=$1, updated_at=CURRENT_TIMESTAMP WHERE id=$2',
+      [passwordHash,reset.admin_id]
+    );
+
+    await client.query(
+      'UPDATE admin_password_resets SET used_at=CURRENT_TIMESTAMP WHERE id=$1',
+      [reset.id]
+    );
+
+    await client.query(
+      'DELETE FROM admin_password_resets WHERE admin_id=$1 AND id<>$2',
+      [reset.admin_id,reset.id]
+    );
+
+    await client.query('COMMIT');
+    transactionStarted = false;
+
     res.json({ok:true,message:'Your password has been reset. Sign in with your new password.'});
-  }catch(error){
-    if(connection)await connection.rollback();
+  } catch(error) {
+    if (client && transactionStarted) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
     next(error);
-  }finally{
-    connection?.release();
+  } finally {
+    client?.release();
   }
 });
+
 app.post('/api/admin/logout', (req,res) => { res.clearCookie(TOKEN_COOKIE, { httpOnly:true, secure:process.env.NODE_ENV === 'production', sameSite:'strict', path:'/' }); res.json({ok:true}); });
 app.get('/api/admin/me', requireAdmin, (req,res) => res.json({ok:true, admin:{id:req.admin.sub,email:req.admin.email,name:req.admin.name}}));
 
 app.get('/api/admin/overview', requireAdmin, async (req,res,next) => {
   try {
-    const [[totals]] = await pool.query(`SELECT COUNT(*) total, SUM(status='new') new_count, SUM(status='in_progress') in_progress, SUM(status='resolved') resolved FROM submissions`);
-    const [types] = await pool.query('SELECT type, COUNT(*) count FROM submissions GROUP BY type ORDER BY count DESC');
-    const [recent] = await pool.query('SELECT id,reference_code,type,name,email,status,created_at FROM submissions ORDER BY created_at DESC LIMIT 8');
-    const [activity] = await pool.query('SELECT action,entity_type,entity_id,created_at FROM admin_activity ORDER BY created_at DESC LIMIT 8');
-    res.json({ok:true, totals, types, recent, activity});
+    const totalsResult = await pool.query(`
+      SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE status='new')::int AS new_count,
+        COUNT(*) FILTER (WHERE status='in_progress')::int AS in_progress,
+        COUNT(*) FILTER (WHERE status='resolved')::int AS resolved
+      FROM submissions
+    `);
+
+    const typesResult = await pool.query(
+      'SELECT type, COUNT(*)::int AS count FROM submissions GROUP BY type ORDER BY count DESC'
+    );
+
+    const recentResult = await pool.query(
+      'SELECT id,reference_code,type,name,email,status,created_at FROM submissions ORDER BY created_at DESC LIMIT 8'
+    );
+
+    const activityResult = await pool.query(
+      'SELECT action,entity_type,entity_id,created_at FROM admin_activity ORDER BY created_at DESC LIMIT 8'
+    );
+
+    res.json({
+      ok:true,
+      totals:totalsResult.rows[0],
+      types:typesResult.rows,
+      recent:recentResult.rows,
+      activity:activityResult.rows
+    });
   } catch(error) { next(error); }
 });
 app.get('/api/admin/submissions', requireAdmin, async (req,res,next) => {
   try {
-    const type = clean(req.query.type,30); const status = clean(req.query.status,30); const q = clean(req.query.q,100);
-    const where=[]; const values=[];
-    if (type && ['contact','volunteer','partner','suggestion','newsletter'].includes(type)) { where.push('type=?'); values.push(type); }
-    if (status && ['new','in_progress','resolved','archived'].includes(status)) { where.push('status=?'); values.push(status); }
-    if (q) { where.push('(reference_code LIKE ? OR name LIKE ? OR email LIKE ? OR subject LIKE ? OR message LIKE ?)'); values.push(...Array(5).fill(`%${q}%`)); }
-    const [rows] = await pool.execute(`SELECT id,reference_code,type,name,email,phone,organisation,kind,about_area,interest,subject,message,is_anonymous,status,admin_notes,created_at,updated_at FROM submissions ${where.length?'WHERE '+where.join(' AND '):''} ORDER BY created_at DESC LIMIT 300`, values);
-    res.json({ok:true, submissions:rows});
+    const type = clean(req.query.type,30);
+    const status = clean(req.query.status,30);
+    const q = clean(req.query.q,100);
+
+    const where = [];
+    const values = [];
+
+    if (type && ['contact','volunteer','partner','suggestion','newsletter'].includes(type)) {
+      values.push(type);
+      where.push(`type=$${values.length}`);
+    }
+
+    if (status && ['new','in_progress','resolved','archived'].includes(status)) {
+      values.push(status);
+      where.push(`status=$${values.length}`);
+    }
+
+    if (q) {
+      values.push(`%${q}%`);
+      const searchParameter = `$${values.length}`;
+      where.push(`(reference_code ILIKE ${searchParameter} OR name ILIKE ${searchParameter} OR email ILIKE ${searchParameter} OR subject ILIKE ${searchParameter} OR message ILIKE ${searchParameter})`);
+    }
+
+    const sql = `SELECT id,reference_code,type,name,email,phone,organisation,kind,about_area,interest,subject,message,is_anonymous,status,admin_notes,created_at,updated_at
+      FROM submissions
+      ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+      ORDER BY created_at DESC
+      LIMIT 300`;
+
+    const result = await pool.query(sql, values);
+
+    res.json({ok:true, submissions:result.rows});
   } catch(error) { next(error); }
 });
 app.patch('/api/admin/submissions/:id', requireAdmin, async (req,res,next) => {
   try {
-    const id = Number(req.params.id); const status = clean(req.body.status,30); const notes = clean(req.body.admin_notes,5000);
-    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ok:false,message:'Invalid submission.'});
-    if (!['new','in_progress','resolved','archived'].includes(status)) return res.status(400).json({ok:false,message:'Invalid status.'});
-    const [result] = await pool.execute('UPDATE submissions SET status=?, admin_notes=? WHERE id=?', [status,notes,id]);
-    if (!result.affectedRows) return res.status(404).json({ok:false,message:'Submission not found.'});
+    const id = Number(req.params.id);
+    const status = clean(req.body.status,30);
+    const notes = clean(req.body.admin_notes,5000);
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ok:false,message:'Invalid submission.'});
+    }
+
+    if (!['new','in_progress','resolved','archived'].includes(status)) {
+      return res.status(400).json({ok:false,message:'Invalid status.'});
+    }
+
+    const result = await pool.query(
+      'UPDATE submissions SET status=$1, admin_notes=$2, updated_at=CURRENT_TIMESTAMP WHERE id=$3 RETURNING id',
+      [status,notes,id]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ok:false,message:'Submission not found.'});
+    }
+
     await logActivity(Number(req.admin.sub),'submission.updated','submission',id,{status});
     res.json({ok:true});
   } catch(error) { next(error); }
 });
+
 app.delete('/api/admin/submissions/:id', requireAdmin, async (req,res,next) => {
   try {
-    const id=Number(req.params.id); if(!Number.isSafeInteger(id)||id<1) return res.status(400).json({ok:false,message:'Invalid submission.'});
-    const [result]=await pool.execute('DELETE FROM submissions WHERE id=?',[id]);
-    if(!result.affectedRows) return res.status(404).json({ok:false,message:'Submission not found.'});
+    const id = Number(req.params.id);
+
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return res.status(400).json({ok:false,message:'Invalid submission.'});
+    }
+
+    const result = await pool.query(
+      'DELETE FROM submissions WHERE id=$1 RETURNING id',
+      [id]
+    );
+
+    if (!result.rowCount) {
+      return res.status(404).json({ok:false,message:'Submission not found.'});
+    }
+
     await logActivity(Number(req.admin.sub),'submission.deleted','submission',id);
     res.json({ok:true});
   } catch(error) { next(error); }
 });
+
 
 const contentFiles = { news:'news.json', programmes:'programmes.json', staff:'staff.json', partners:'partners.json', site:'site.json', pages:'pages.json', reports:'reports.json' };
 async function readContent(type) {
@@ -329,7 +506,24 @@ async function readContent(type) {
   return JSON.parse(await fs.readFile(path.join(PUBLIC,'data',filename),'utf8'));
 }
 app.get('/api/admin/content/:type', requireAdmin, async (req,res,next) => {
-  try { const type=clean(req.params.type,30); const [rows]=await pool.execute('SELECT content_json,published FROM site_content WHERE content_type=? LIMIT 1',[type]); if(!rows.length) return res.json({ok:true,content:await readContent(type)}); const row=rows[0]; res.json({ok:true,published:row.published,content:typeof row.content_json==='string'?JSON.parse(row.content_json):row.content_json}); } catch(error) { next(error); }
+  try {
+    const type = clean(req.params.type,30);
+    const result = await pool.query(
+      'SELECT content_json,published FROM site_content WHERE content_type=$1 LIMIT 1',
+      [type]
+    );
+
+    if (!result.rows.length) {
+      return res.json({ok:true,content:await readContent(type)});
+    }
+
+    const row = result.rows[0];
+    res.json({
+      ok:true,
+      published:row.published,
+      content:row.content_json
+    });
+  } catch(error) { next(error); }
 });
 app.put('/api/admin/content/:type', requireAdmin, async (req,res,next) => {
   try {
@@ -351,7 +545,16 @@ app.put('/api/admin/content/:type', requireAdmin, async (req,res,next) => {
       const validImages=Array.isArray(content?.programmes?.images)&&content.programmes.images.length<=6&&content.programmes.images.every(image=>image&&text(image.src,500)&&typeof image.alt==='string'&&image.alt.length<=500);
       if(!valid||!validImages) return res.status(400).json({ok:false,message:'Page content must include the expected page text fields and up to six valid programme image entries.'});
     }
-    await pool.execute('INSERT INTO site_content (content_type,content_json,published) VALUES (?,?,?) ON DUPLICATE KEY UPDATE content_json=VALUES(content_json),published=VALUES(published)',[type,JSON.stringify(content),published]);
+    await pool.query(
+      `INSERT INTO site_content (content_type,content_json,published)
+       VALUES ($1,$2::jsonb,$3)
+       ON CONFLICT (content_type)
+       DO UPDATE SET
+         content_json=EXCLUDED.content_json,
+         published=EXCLUDED.published,
+         updated_at=CURRENT_TIMESTAMP`,
+      [type,JSON.stringify(content),published]
+    );
     await logActivity(Number(req.admin.sub),`content.${type}.updated`,'content',type);
     res.json({ok:true,message:`${type} content updated.`});
   } catch(error){next(error)}
@@ -365,12 +568,29 @@ async function saveUpload(file, folder, extension) {
   return `/uploads/${folder}/${name}`;
 }
 async function readReports() {
-  const [rows]=await pool.execute('SELECT content_json,published FROM site_content WHERE content_type=? LIMIT 1',['reports']);
-  if(rows.length&&rows[0].published) return typeof rows[0].content_json==='string'?JSON.parse(rows[0].content_json):rows[0].content_json;
+  const result = await pool.query(
+    'SELECT content_json,published FROM site_content WHERE content_type=$1 LIMIT 1',
+    ['reports']
+  );
+
+  if (result.rows.length && result.rows[0].published) {
+    return result.rows[0].content_json;
+  }
+
   return readContent('reports');
 }
+
 async function storeReports(reports) {
-  await pool.execute('INSERT INTO site_content (content_type,content_json,published) VALUES (?,?,TRUE) ON DUPLICATE KEY UPDATE content_json=VALUES(content_json),published=TRUE',['reports',JSON.stringify(reports)]);
+  await pool.query(
+    `INSERT INTO site_content (content_type,content_json,published)
+     VALUES ($1,$2::jsonb,TRUE)
+     ON CONFLICT (content_type)
+     DO UPDATE SET
+       content_json=EXCLUDED.content_json,
+       published=TRUE,
+       updated_at=CURRENT_TIMESTAMP`,
+    ['reports',JSON.stringify(reports)]
+  );
 }
 app.post('/api/admin/uploads/photos',requireAdmin,uploadLimiter,photoUpload.array('photos',10),async(req,res,next)=>{
   try {
@@ -427,11 +647,24 @@ app.delete('/api/admin/reports/:id',requireAdmin,async(req,res,next)=>{
   } catch(error){next(error)}
 });
 
-app.get('/api/admin/newsletter', requireAdmin, async (req,res,next)=>{
-  try{const [rows]=await pool.execute('SELECT id,email,status,subscribed_at,unsubscribed_at FROM newsletter_subscribers ORDER BY subscribed_at DESC');res.json({ok:true,subscribers:rows})}catch(error){next(error)}
+app.get('/api/admin/newsletter', requireAdmin, async (req,res,next) => {
+  try {
+    const result = await pool.query(
+      'SELECT id,email,status,subscribed_at,unsubscribed_at FROM newsletter_subscribers ORDER BY subscribed_at DESC'
+    );
+    res.json({ok:true,subscribers:result.rows});
+  } catch(error) { next(error); }
 });
-app.get('/api/admin/newsletter/export', requireAdmin, async (req,res,next)=>{
-  try{const [rows]=await pool.execute("SELECT email FROM newsletter_subscribers WHERE status='active' ORDER BY email");res.setHeader('Content-Type','text/csv');res.setHeader('Content-Disposition','attachment; filename="gloford-newsletter.csv"');res.send('email\n'+rows.map(r=>`"${String(r.email).replace(/"/g,'""')}"`).join('\n'))}catch(error){next(error)}
+
+app.get('/api/admin/newsletter/export', requireAdmin, async (req,res,next) => {
+  try {
+    const result = await pool.query(
+      "SELECT email FROM newsletter_subscribers WHERE status='active' ORDER BY email"
+    );
+    res.setHeader('Content-Type','text/csv');
+    res.setHeader('Content-Disposition','attachment; filename="gloford-newsletter.csv"');
+    res.send('email\n' + result.rows.map(r => `"${String(r.email).replace(/"/g,'""')}"`).join('\n'));
+  } catch(error) { next(error); }
 });
 
 app.use('/admin', express.static(path.join(PUBLIC,'admin'), { index:'index.html' }));

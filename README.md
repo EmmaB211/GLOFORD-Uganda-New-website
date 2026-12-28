@@ -1,11 +1,11 @@
-# GLOFORD Uganda — React + Node.js + MySQL
+# GLOFORD Uganda — React + Node.js + PostgreSQL
 
-This repository contains a React public website, an Express/MySQL API, protected administration portal, and a static GitHub Pages preview.
+This repository contains a React public website, an Express/PostgreSQL API, protected administration portal, and a static GitHub Pages preview.
 
 ## Requirements
 
 - Node.js 20 or newer
-- Docker Desktop or a reachable MySQL 8+ server
+- Docker Desktop or a reachable PostgreSQL 16 server
 
 ## Local setup
 
@@ -14,14 +14,14 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Edit `.env` and set unique values for `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `JWT_SECRET`, and optionally `ADMIN_EMAIL` / `ADMIN_PASSWORD_HASH`.
+Edit `.env` and set unique values for `DB_PASSWORD`, `JWT_SECRET`, and optionally `ADMIN_EMAIL` / `ADMIN_PASSWORD_HASH`.
 Generate a JWT secret with:
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Start MySQL:
+Start PostgreSQL 16:
 
 ```powershell
 docker compose up -d
@@ -41,7 +41,7 @@ Open `http://localhost:3001`. For Vite hot reload on port 5173, run `npm run cli
 
 ## Administrator setup
 
-Create or update an administrator in MySQL:
+Create or update an administrator in PostgreSQL:
 
 ```powershell
 npm run admin:create
@@ -57,13 +57,13 @@ Never commit passwords or hashes. Open `http://localhost:3001/admin`.
 
 Administrators can select **Forgot password?** on the sign-in page to request a reset email. Reset links are single-use and expire after 30 minutes. Password reset email requires Microsoft Graph to be configured and `APP_URL` to point to the public site URL. The reset form can suggest a strong password; it requires at least 12 characters with uppercase and lowercase letters, a number, and a symbol. Environment-configured administrator credentials (`ADMIN_EMAIL` / `ADMIN_PASSWORD_HASH`) must be changed through deployment configuration rather than the email reset flow.
 
-The dashboard provides form-based editors for site settings, page text and images, CoSPA 1–6, team members, partner listings, and news. Repeating sections have add/remove controls, and image fields accept direct HTTP(S) image URLs or uploaded files. The Team editor includes repeatable social-media links for each person. The Photos & reports tab accepts single or multiple JPEG, PNG, WebP, GIF, or AVIF uploads (10 MB per image) and PDF reports (25 MB maximum); uploaded PDFs are published on the public Reports page and can be removed from the dashboard. Uploads are stored under `public/uploads/`, so production deployments must use persistent storage and include that directory in backups. Changes to content are saved in MySQL.
+The dashboard provides form-based editors for site settings, page text and images, CoSPA 1–6, team members, partner listings, and news. Repeating sections have add/remove controls, and image fields accept direct HTTP(S) image URLs or uploaded files. The Team editor includes repeatable social-media links for each person. The Photos & reports tab accepts single or multiple JPEG, PNG, WebP, GIF, or AVIF uploads (10 MB per image) and PDF reports (25 MB maximum); uploaded PDFs are published on the public Reports page and can be removed from the dashboard. Uploads are stored under `public/uploads/`, so production deployments must use persistent storage and include that directory in backups. Changes to content are saved in PostgreSQL.
 
 Submission management and newsletter viewing/export are also available there. Upload and report management APIs require an authenticated admin session; uploaded photos and published report PDFs are intentionally public.
 
 ## Forms and Microsoft 365 email
 
-Contact, volunteer, partner, and suggestion submissions persist in MySQL. When Microsoft Graph is configured, form submissions notify `CONTACT_EMAIL` and send a receipt to the submitter (never to an anonymous suggestion sender). New or reactivated newsletter subscribers receive a welcome message; active duplicate subscriptions do not trigger repeat emails. Newsletter addresses remain deduplicated and are available for admin export. Email failures do not discard saved submissions or subscriptions and are reported accurately in the form response.
+Contact, volunteer, partner, and suggestion submissions persist in PostgreSQL. When Microsoft Graph is configured, form submissions notify `CONTACT_EMAIL` and send a receipt to the submitter (never to an anonymous suggestion sender). New or reactivated newsletter subscribers receive a welcome message; active duplicate subscriptions do not trigger repeat emails. Newsletter addresses remain deduplicated and are available for admin export. Email failures do not discard saved submissions or subscriptions and are reported accurately in the form response.
 
 Use a Microsoft 365 work/school tenant and register an application in Microsoft Entra:
 
@@ -86,10 +86,10 @@ npm run audit
 
 ## Production deployment
 
-1. Provision Node.js and MySQL 8+ with private database networking and HTTPS. Mount persistent storage for `public/uploads/` and back it up.
+1. Provision Node.js and PostgreSQL 16 with private database networking and HTTPS. Mount persistent storage for `public/uploads/` and back it up.
 2. Set secure production environment variables: database credentials, `JWT_SECRET`, `NODE_ENV=production`, `APP_URL`, Microsoft Entra app credentials for email, and optional `ADMIN_EMAIL`/`ADMIN_PASSWORD_HASH`.
 3. Run `npm ci`, `npm run migrate`, `npm run seed`, and `npm run build`.
 4. Start `npm start` with PM2/systemd/container orchestration behind a TLS reverse proxy.
-5. Use secure backups, prevent public MySQL exposure, and restrict admin account creation and `/admin` access.
+5. Use secure backups, prevent public PostgreSQL exposure, and restrict admin account creation and `/admin` access.
 
-The API initializes required tables and exposes health at `/api/health`. Legacy `.html` URLs redirect to React routes.
+The API uses PostgreSQL 16, initializes required tables and exposes health at `/api/health`. Legacy `.html` URLs redirect to React routes.

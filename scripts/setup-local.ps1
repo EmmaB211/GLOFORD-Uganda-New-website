@@ -19,12 +19,11 @@ function New-HexSecret([int]$bytes) {
 }
 
 $dbPassword = New-HexSecret 24
-$rootPassword = New-HexSecret 24
 $jwtSecret = New-HexSecret 48
 $content = Get-Content '.env' -Raw
 $content = $content.Replace('CHANGE_THIS_DATABASE_PASSWORD', $dbPassword)
-$content = $content.Replace('CHANGE_THIS_ROOT_PASSWORD', $rootPassword)
 $content = $content.Replace('REPLACE_WITH_A_RANDOM_SECRET_AT_LEAST_64_CHARACTERS', $jwtSecret)
 Set-Content -Path '.env' -Value $content -NoNewline -Encoding utf8
-Write-Host 'Generated unique local database and JWT secrets in .env.' -ForegroundColor Green
+
+Write-Host 'Generated unique local PostgreSQL and JWT secrets in .env.' -ForegroundColor Green
 Write-Host 'Next: install Docker Desktop, then run: docker compose up -d'
